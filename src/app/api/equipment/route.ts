@@ -7,17 +7,18 @@ import { listEquipment } from "@/lib/plan/service";
 import { toEquipmentDTO } from "@/lib/plan/serialize";
 
 export async function GET() {
-  return handle(async () => json({ equipment: (await listEquipment()).map(toEquipmentDTO) }));
+  return handle(async (userId) => json({ equipment: (await listEquipment(userId)).map(toEquipmentDTO) }));
 }
 
 export async function POST(req: Request) {
-  return handle(async () => {
+  return handle(async (userId) => {
     const input = normalizeWeights(equipmentFields.parse(await readJson(req)));
     const key = equipmentKey(input.name);
     if (!key) throw new HttpError(400, "Вкажіть назву предмета");
     try {
       const created = await prisma.equipment.create({
         data: {
+          userId,
           name: input.name,
           key,
           detail: input.detail || null,

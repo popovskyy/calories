@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
-import { SESSION_COOKIE, SESSION_DAYS, createSessionToken, readSessionToken } from "@/lib/session";
+import { SESSION_COOKIE, SESSION_DAYS, createSessionToken, readSessionToken, type SessionPayload } from "@/lib/session";
 
 /**
- * Одноюзерний вхід: застосунок публічний у мережі й смикає платний Gemini, тож без воріт
+ * Вхід (власник + користувачі з БД): застосунок публічний у мережі й смикає платний Gemini, тож без воріт
  * будь-хто міг би палити квоту й міняти дані. Перевірка облікових даних — у lib/credentials.ts.
  */
 
-export async function startSession(): Promise<void> {
-  const token = await createSessionToken({ userId: "me", username: "athlete" });
+export async function startSession(user: SessionPayload): Promise<void> {
+  const token = await createSessionToken(user);
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -23,9 +23,13 @@ export async function endSession(): Promise<void> {
   jar.delete(SESSION_COOKIE);
 }
 
-export async function isAuthenticated(): Promise<boolean> {
+/** Поточний користувач із cookie сесії (або null). */
+export async function currentUser(): Promise<SessionPayload | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (!token) return false;
-  return (await readSessionToken(token)) !== null;
+  return token ? readSessionToken(token) : null;
+}
+
+export async function isAuthenticated(): Promise<boolean> {
+  return (await currentUser()) !== null;
 }

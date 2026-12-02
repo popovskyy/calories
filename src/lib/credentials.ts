@@ -23,3 +23,6 @@ export function checkCredentials(username: string, password: string): boolean {
   const okPass = timingSafeEqual(digest(password), digest(cfg.password));
   return okUser && okPass;
 }
+
+/** Кого пускає вхід: власника (env, userId "me" — до нього прив'язані всі дані до появи інших користувачів) або користувача з БД. */
+export const OWNER_ID = "me";

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Dumbbell, Info, Sparkles, Zap } from "lucide-react";
-import { addDays, defaultWeekStart, formatDayMonth, formatWeekRange, relativeDayLabel, weekdayFullName, weekdayIndex, WEEKDAY_LONG } from "@/lib/dates";
+import { addDays, defaultWeekStart, formatDayMonth, formatWeekRange, relativeDayLabel, weekdayFullName, WEEKDAY_LONG } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { dayStatus } from "@/lib/plan/format";
 import { BLOCKS, BLOCK_LABEL, type ExerciseDTO } from "@/lib/types";
@@ -39,7 +39,10 @@ function PlanContent({ today }: { today: string }) {
   // Тиждень виводиться із «сьогодні» + зсув, який вибрав користувач (‹ ›). Раніше стартовий тиждень запам'ятовувався
   // раз і назавжди: після вихідних у фоні iOS-PWA лишалась на минулому тижні, хоча `today` уже оновився.
   const [weekOffset, setWeekOffset] = useState(0);
-  const weekStart = addDays(defaultWeekStart(today), weekOffset * 7);
+  const profile = useProfile();
+  const trainingDays = useMemo(() => profile.data?.trainingDays ?? [0, 1, 2, 3, 4], [profile.data?.trainingDays]);
+  const lastDay = trainingDays[trainingDays.length - 1];
+  const weekStart = addDays(defaultWeekStart(today, lastDay), weekOffset * 7);
   const [picked, setPicked] = useState<{ week: string; day: number } | null>(null);
   const [adaptOpen, setAdaptOpen] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
@@ -47,7 +50,6 @@ function PlanContent({ today }: { today: string }) {
   const [videoFor, setVideoFor] = useState<ExerciseDTO | null>(null);
   const videoEnabled = useVideoEnabled().data === true;
 
-  const profile = useProfile();
   const equipment = useEquipment();
   const planQ = usePlan(weekStart);
   const generate = useGeneratePlan(weekStart);
@@ -56,11 +58,11 @@ function PlanContent({ today }: { today: string }) {
 
   const plan = planQ.data ?? null;
 
-  // Обраний день виводимо, а не зберігаємо в ефекті: сьогодні (якщо в цьому тижні), інакше Пн
-  const defaultDay = useMemo(() => {
-    const idx = weekdayIndex(today);
-    return today >= weekStart && today <= addDays(weekStart, 4) && idx <= 4 ? idx : 0;
-  }, [today, weekStart]);
+  // Обраний день виводимо, а не зберігаємо в ефекті: найближчий день занять від сьогодні (у цьому тижні), інакше перший
+  const defaultDay = useMemo(
+    () => trainingDays.find((d) => addDays(weekStart, d) >= today) ?? trainingDays[0],
+    [today, weekStart, trainingDays],
+  );
   const selected = picked && picked.week === weekStart ? picked.day : defaultDay;
   const day = plan?.days.find((d) => d.weekday === selected) ?? null;
   const activeEquipmentCount = (equipment.data ?? []).filter((e) => e.active).length;
@@ -143,7 +145,7 @@ function PlanContent({ today }: { today: string }) {
             <ChevronLeft className="h-4 w-4" />
           </button>
           <span className="px-1 text-center text-sm font-semibold whitespace-nowrap text-gray-200 tabular-nums">
-            {formatWeekRange(weekStart)}
+            {formatWeekRange(weekStart, lastDay)}
           </span>
           <button aria-label="Наступний тиждень" onClick={() => shiftWeek(1)} className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white">
             <ChevronRight className="h-4 w-4" />
@@ -182,7 +184,7 @@ function PlanContent({ today }: { today: string }) {
         </div>
       ) : !plan ? (
         <EmptyPlan
-          weekLabel={formatWeekRange(weekStart)}
+          weekLabel={formatWeekRange(weekStart, lastDay)}
           noEquipment={equipment.isSuccess && activeEquipmentCount === 0}
           onGenerate={() => setGenOpen(true)}
         />
@@ -198,7 +200,7 @@ function PlanContent({ today }: { today: string }) {
             </div>
           </div>
 
-          <DaySelector days={plan.days} selected={selected} today={today} onSelect={(d) => setPicked({ week: weekStart, day: d })} />
+          <DaySelector days={plan.days} trainingDays={trainingDays} selected={selected} today={today} onSelect={(d) => setPicked({ week: weekStart, day: d })} />
           </div>
 
           {day && (
@@ -278,7 +280,7 @@ function PlanContent({ today }: { today: string }) {
       <GenerateSheet
         open={genOpen}
         onOpenChange={setGenOpen}
-        weekLabel={formatWeekRange(weekStart)}
+        weekLabel={formatWeekRange(weekStart, lastDay)}
         hasPlan={!!plan}
         hasProgress={hasProgress}
         onGenerate={(note) => {
@@ -293,7 +295,8 @@ function PlanContent({ today }: { today: string }) {
           doneCount={done.size}
           totalCount={day.exercises.length}
           kcal={day.caloriesEst}
-          weekFlags={[0, 1, 2, 3, 4].map((i) => {
+          weekDays={trainingDays}
+          weekFlags={trainingDays.map((i) => {
             const d = plan.days.find((x) => x.weekday === i);
             return !!d && dayStatus(d) === "done";
           })}
@@ -314,7 +317,7 @@ function EmptyPlan({ weekLabel, noEquipment, onGenerate }: { weekLabel: string; 
       </div>
       <h2 className="mt-3 text-xl font-bold text-white">Плану на {weekLabel} ще немає</h2>
       <p className="mt-1 text-sm leading-relaxed text-gray-400">
-        AI-тренер складе тиждень Пн–Пт під твій профіль, арсенал та історію тренувань.
+        AI-тренер складе тиждень під твій профіль, арсенал та історію тренувань.
       </p>
       {noEquipment && (
         <p className="mt-3 rounded-xl border border-ember/30 bg-ember/10 p-2.5 text-sm leading-relaxed text-orange-200">

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { AiError } from "@/lib/gemini/client";
-import { isAuthenticated } from "@/lib/auth";
+import { currentUser } from "@/lib/auth";
 
 export class HttpError extends Error {
   constructor(
@@ -27,16 +27,17 @@ export function json<T>(data: T, init?: ResponseInit): NextResponse {
 }
 
 /**
- * Обгортка route handler-а: авторизація (другий рубіж після proxy.ts) + єдина
+ * Обгортка route handler-а (передає userId із сесії): авторизація (другий рубіж після proxy.ts) + єдина
  * обробка помилок. Помилки валідації → 400, ШІ → статус із AiError, решта → 500
  * без витоку внутрішніх повідомлень.
  */
-export async function handle(fn: () => Promise<Response>, opts: { auth?: boolean } = {}): Promise<Response> {
+export async function handle(fn: (userId: string) => Promise<Response>, opts: { auth?: boolean } = {}): Promise<Response> {
   try {
-    if (opts.auth !== false && !(await isAuthenticated())) {
+    const user = await currentUser();
+    if (opts.auth !== false && !user) {
       throw new HttpError(401, "Потрібен вхід");
     }
-    return await fn();
+    return await fn(user?.userId ?? "");
   } catch (e) {
     if (e instanceof HttpError || e instanceof AiError) {
       return json({ error: e.message }, { status: e.status });

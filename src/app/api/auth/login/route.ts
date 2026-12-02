@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { startSession } from "@/lib/auth";
-import { checkCredentials } from "@/lib/credentials";
+import { authenticate } from "@/lib/login";
 import { HttpError, handle, json, readJson } from "@/lib/http";
 import { clearAttempts, clientIp, registerAttempt } from "@/lib/login-limit";
 
@@ -14,12 +14,13 @@ export async function POST(req: Request) {
       const ip = clientIp(req);
       const { allowed, retryAfterMin } = await registerAttempt(ip);
       if (!allowed) throw new HttpError(429, `Забагато спроб входу. Спробуйте приблизно за ${retryAfterMin} хв.`);
-      if (!checkCredentials(username, password)) {
+      const user = await authenticate(username, password);
+      if (!user) {
         await new Promise((r) => setTimeout(r, 500));
         throw new HttpError(401, "Невірний логін або пароль");
       }
       await clearAttempts(ip);
-      await startSession();
+      await startSession(user);
       return json({ ok: true });
     },
     { auth: false },

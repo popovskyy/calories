@@ -1,4 +1,5 @@
 import type { Equipment, Prisma, UserProfile } from "@prisma/client";
+import { parseTrainingDays } from "@/lib/plan/training-days";
 import type {
   AdaptMode,
   Block,
@@ -35,6 +36,7 @@ export function toProfileDTO(p: UserProfile): ProfileDTO {
     limitations: p.limitations,
     level: (p.level === "beginner" || p.level === "advanced" ? p.level : "intermediate") as ProfileDTO["level"],
     routine: p.routine,
+    trainingDays: parseTrainingDays(p.trainingDays),
   };
 }
 

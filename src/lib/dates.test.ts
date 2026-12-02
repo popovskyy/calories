@@ -43,6 +43,8 @@ describe("dates", () => {
     expect(defaultWeekStart("2026-11-27")).toBe("2026-11-23"); // Пт
     expect(defaultWeekStart("2026-11-28")).toBe("2026-11-30"); // Сб
     expect(defaultWeekStart("2026-11-29")).toBe("2026-11-30"); // Нд
+    expect(defaultWeekStart("2026-11-28", 5)).toBe("2026-11-23"); // Сб, коли Сб — день занять
+    expect(defaultWeekStart("2026-11-29", 5)).toBe("2026-11-30"); // Нд
   });
 
   it("isISODate відсікає неіснуючі дати та сміття", () => {

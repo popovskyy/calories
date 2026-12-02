@@ -10,21 +10,32 @@ import { TypeIcon } from "@/components/TypeIcon";
 
 interface Props {
   days: DayDTO[];
+  /** Які дні тижня показувати (0 = Пн … 6 = Нд). */
+  trainingDays: number[];
   selected: number;
   today: string;
   onSelect: (weekday: number) => void;
 }
 
-/** Горизонтальний Пн–Пт: ковзна «пігулка» + індикатор статусу (заплановано / в процесі / виконано). */
-export function DaySelector({ days, selected, today, onSelect }: Props) {
+/** Горизонтальний список днів занять: ковзна «пігулка» + індикатор статусу (заплановано / в процесі / виконано). */
+export function DaySelector({ days, trainingDays, selected, today, onSelect }: Props) {
   return (
-    <div role="tablist" aria-label="Дні тижня" className="relative grid grid-cols-5 rounded-2xl border border-white/[0.07] bg-surface p-1">
+    <div
+      role="tablist"
+      aria-label="Дні тижня"
+      className="relative grid rounded-2xl border border-white/[0.07] bg-surface p-1"
+      style={{ gridTemplateColumns: `repeat(${trainingDays.length}, minmax(0, 1fr))` }}
+    >
       <div
         aria-hidden
-        className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(20%-3.2px)] rounded-xl border border-white/10 bg-surface-2 shadow-sm transition-transform duration-300 ease-out"
-        style={{ transform: `translateX(${selected * 100}%)` }}
+        className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-xl border border-white/10 bg-surface-2 shadow-sm transition-transform duration-300 ease-out"
+        style={{
+          width: `calc((100% - 8px) / ${trainingDays.length})`,
+          transform: `translateX(${Math.max(0, trainingDays.indexOf(selected)) * 100}%)`,
+        }}
       />
-      {WEEKDAY_SHORT.map((label, i) => {
+      {trainingDays.map((i) => {
+        const label = WEEKDAY_SHORT[i];
         const day = days.find((d) => d.weekday === i);
         const status = day ? dayStatus(day) : "planned";
         const accent = accentFor(day?.type ?? "strength");

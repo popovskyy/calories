@@ -5,8 +5,8 @@
  * далі йде через UTC-полуночі, тому не залежить ні від зсуву пояса, ні від DST.
  */
 
-export const WEEKDAY_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт"] as const;
-export const WEEKDAY_LONG = ["Понеділок", "Вівторок", "Середа", "Четвер", "П’ятниця"] as const;
+export const WEEKDAY_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"] as const;
+export const WEEKDAY_LONG = ["Понеділок", "Вівторок", "Середа", "Четвер", "П’ятниця", "Субота", "Неділя"] as const;
 
 const WEEKDAY_FULL = ["Понеділок", "Вівторок", "Середа", "Четвер", "П’ятниця", "Субота", "Неділя"] as const;
 
@@ -62,10 +62,13 @@ export function mondayOf(iso: string): string {
   return addDays(iso, -weekdayIndex(iso));
 }
 
-/** Пн–Пт → цей тиждень; Сб/Нд → наступний (план лише на робочі дні). */
-export function defaultWeekStart(today: string): string {
+/**
+ * Цей тиждень, доки не минув останній день занять; після нього — наступний.
+ * За замовчуванням заняття Пн–Пт: Сб/Нд → наступний тиждень.
+ */
+export function defaultWeekStart(today: string, lastTrainingDay = 4): string {
   const monday = mondayOf(today);
-  return weekdayIndex(today) >= 5 ? addDays(monday, 7) : monday;
+  return weekdayIndex(today) > lastTrainingDay ? addDays(monday, 7) : monday;
 }
 
 /** "23 лис" */
@@ -75,8 +78,8 @@ export function formatDayMonth(iso: string): string {
 }
 
 /** "23–27 лис" або "28 лис – 2 гру" */
-export function formatWeekRange(weekStart: string): string {
-  const end = addDays(weekStart, 4);
+export function formatWeekRange(weekStart: string, lastDay = 4): string {
+  const end = addDays(weekStart, lastDay);
   const a = parseISO(weekStart);
   const b = parseISO(end);
   if (a.getUTCMonth() === b.getUTCMonth()) {

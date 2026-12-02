@@ -6,30 +6,32 @@ import { equipmentKey } from "@/lib/equipment-key";
 import { HttpError } from "@/lib/http";
 import { generateValidated } from "@/lib/gemini/client";
 import {
-  COACH_SYSTEM,
   SCAN_SYSTEM,
+  coachSystem,
   adaptUserPrompt,
   scanUserPrompt,
   weekUserPrompt,
   type AliasedEquipment,
 } from "@/lib/gemini/prompts";
-import { aiDaySchema, aiWeekSchema, scanSchema, type AiDay } from "@/lib/gemini/schemas";
+import { aiDaySchema, makeWeekSchema, scanSchema, type AiDay } from "@/lib/gemini/schemas";
 import { BLOCKS, type AdaptMode, type AthleteLevel, type PlanDTO, type ScanResultDTO } from "@/lib/types";
 import { formatPrescription } from "@/lib/plan/format";
 import { planInclude, toDayDTO, toEquipmentDTO, toPlanDTO, type PlanWithRelations } from "@/lib/plan/serialize";
+import { isKid } from "@/lib/plan/kid";
+import { parseTrainingDays } from "@/lib/plan/training-days";
 import { qualityDay, qualityWeek, validateDay, validateWeek, type RequiredEquipment } from "@/lib/plan/validate";
 
 /* ------------------------------------------------------------------ */
 /* Профіль та інвентар                                                  */
 /* ------------------------------------------------------------------ */
 
-/** Один рядок id="me"; створюється з дефолтами з ТЗ (35 р., 186 см, 93.5 кг) при першому зверненні. */
-export function getProfile() {
-  return prisma.userProfile.upsert({ where: { id: "me" }, update: {}, create: { id: "me" } });
+/** Один рядок на користувача (id = userId); створюється з дефолтами (35 р., 186 см, 93.5 кг) при першому зверненні. */
+export function getProfile(userId: string) {
+  return prisma.userProfile.upsert({ where: { id: userId }, update: {}, create: { id: userId } });
 }
 
-export function listEquipment() {
-  return prisma.equipment.findMany({ orderBy: [{ createdAt: "asc" }] });
+export function listEquipment(userId: string) {
+  return prisma.equipment.findMany({ where: { userId }, orderBy: [{ createdAt: "asc" }] });
 }
 
 function aliasEquipment(items: Equipment[]): AliasedEquipment[] {
@@ -40,8 +42,8 @@ function aliasEquipment(items: Equipment[]): AliasedEquipment[] {
 /* Gemini Vision: розпізнавання фото                                    */
 /* ------------------------------------------------------------------ */
 
-export async function scanEquipment(images: { mime: string; data: string }[]): Promise<ScanResultDTO> {
-  const existing = await listEquipment();
+export async function scanEquipment(userId: string, images: { mime: string; data: string }[]): Promise<ScanResultDTO> {
+  const existing = await listEquipment(userId);
   const parts: Part[] = [
     { text: scanUserPrompt(existing.map((e) => e.name), images.length) },
     ...images.map((img) => ({ inlineData: { mimeType: img.mime, data: img.data } })),
@@ -71,6 +73,7 @@ export async function scanEquipment(images: { mime: string; data: string }[]): P
     try {
       await prisma.equipment.create({
         data: {
+          userId,
           name: it.name.trim(),
           key,
           detail: it.detail?.trim() || null,
@@ -94,7 +97,7 @@ export async function scanEquipment(images: { mime: string; data: string }[]): P
   }
 
   return {
-    equipment: (await listEquipment()).map(toEquipmentDTO),
+    equipment: (await listEquipment(userId)).map(toEquipmentDTO),
     detected: confident.length,
     added,
     alreadyHad,
@@ -106,9 +109,9 @@ export async function scanEquipment(images: { mime: string; data: string }[]): P
 /* Читання плану                                                        */
 /* ------------------------------------------------------------------ */
 
-export function findActivePlan(weekStart: string) {
+export function findActivePlan(userId: string, weekStart: string) {
   return prisma.workoutPlan.findFirst({
-    where: { weekStart, status: "active" },
+    where: { userId, weekStart, status: "active" },
     orderBy: { createdAt: "desc" },
     include: planInclude,
   });
@@ -132,9 +135,9 @@ function describeDay(day: PlanWithRelations["days"][number]): string {
   );
 }
 
-export async function buildHistory(weekStart: string): Promise<string> {
+export async function buildHistory(userId: string, weekStart: string): Promise<string> {
   const plans = await prisma.workoutPlan.findMany({
-    where: { status: "active", weekStart: { lt: weekStart } },
+    where: { userId, status: "active", weekStart: { lt: weekStart } },
     orderBy: { weekStart: "desc" },
     take: 3,
     include: planInclude,
@@ -213,10 +216,12 @@ export async function composeWeek(args: {
   const aliased = aliasEquipment(args.equipment);
   const aliasMap = new Map(aliased.map((a) => [a.alias, a.item]));
   const allowed = new Set(aliasMap.keys());
-  const required = requiredStrength(aliased);
+  // Дитині не обов'язково використовувати весь інвентар: безпека й простота важливіші за покриття
+  const required = isKid(args.profile.age) ? [] : requiredStrength(aliased);
+  const trainingDays = parseTrainingDays(args.profile.trainingDays);
 
   const { data, model } = await generateValidated({
-    system: COACH_SYSTEM,
+    system: coachSystem(args.profile),
     userParts: [
       {
         text: weekUserPrompt({
@@ -225,22 +230,23 @@ export async function composeWeek(args: {
           history: args.history,
           weekStart: args.weekStart,
           note: args.note,
+          trainingDays,
         }),
       },
     ],
-    schema: aiWeekSchema,
-    semanticCheck: (week) => validateWeek(week, allowed),
+    schema: makeWeekSchema(trainingDays.length),
+    semanticCheck: (week) => validateWeek(week, allowed, trainingDays),
     qualityCheck: (week) => qualityWeek(week, { required, ownedText: ownedText(aliased), level: levelOf(args.profile), routine: args.profile.routine }),
     maxOutputTokens: 24000,
   });
   return { data, model, aliasMap };
 }
 
-export async function generateWeek(args: { weekStart: string; note?: string }): Promise<PlanDTO> {
+export async function generateWeek(args: { userId: string; weekStart: string; note?: string }): Promise<PlanDTO> {
   const [profile, equipment, history] = await Promise.all([
-    getProfile(),
-    listEquipment(),
-    buildHistory(args.weekStart),
+    getProfile(args.userId),
+    listEquipment(args.userId),
+    buildHistory(args.userId, args.weekStart),
   ]);
   const { data, model, aliasMap } = await composeWeek({
     profile,
@@ -257,11 +263,12 @@ export async function generateWeek(args: { weekStart: string; note?: string }): 
     [, created] = await prisma.$transaction([
     // Перегенерація не видаляє — архівує: історія попередніх спроб лишається в БД.
     prisma.workoutPlan.updateMany({
-      where: { weekStart: args.weekStart, status: "active" },
+      where: { userId: args.userId, weekStart: args.weekStart, status: "active" },
       data: { status: "archived" },
     }),
     prisma.workoutPlan.create({
       data: {
+        userId: args.userId,
         weekStart: args.weekStart,
         summary: data.summary.trim(),
         model,
@@ -297,17 +304,17 @@ export async function generateWeek(args: { weekStart: string; note?: string }): 
 /* Адаптація одного дня під стан                                        */
 /* ------------------------------------------------------------------ */
 
-export async function adaptDay(args: { dayId: string; mode: AdaptMode; note?: string }): Promise<PlanDTO> {
+export async function adaptDay(args: { userId: string; dayId: string; mode: AdaptMode; note?: string }): Promise<PlanDTO> {
   const day = await prisma.workoutDay.findUnique({
     where: { id: args.dayId },
     include: { plan: { include: planInclude }, logs: true },
   });
-  if (!day || day.plan.status !== "active") throw new HttpError(404, "День не знайдено");
+  if (!day || day.plan.userId !== args.userId || day.plan.status !== "active") throw new HttpError(404, "День не знайдено");
   if (day.logs.some((l) => l.kind === "workout")) {
     throw new HttpError(409, "Тренування цього дня вже завершено — адаптувати нічого");
   }
 
-  const [profile, equipment] = await Promise.all([getProfile(), listEquipment()]);
+  const [profile, equipment] = await Promise.all([getProfile(args.userId), listEquipment(args.userId)]);
   const aliased = aliasEquipment(equipment);
   const aliasMap = new Map(aliased.map((a) => [a.alias, a.item]));
   const allowed = new Set(aliasMap.keys());
@@ -325,7 +332,7 @@ export async function adaptDay(args: { dayId: string; mode: AdaptMode; note?: st
     .join("\n");
 
   const { data } = await generateValidated({
-    system: COACH_SYSTEM,
+    system: coachSystem(profile),
     userParts: [
       {
         text: adaptUserPrompt({
@@ -373,8 +380,8 @@ export async function adaptDay(args: { dayId: string; mode: AdaptMode; note?: st
 /* Логи виконання (hold-to-complete)                                    */
 /* ------------------------------------------------------------------ */
 
-async function assertTarget(dayId: string, exerciseId: string | null) {
-  const day = await prisma.workoutDay.findUnique({ where: { id: dayId }, select: { id: true } });
+async function assertTarget(userId: string, dayId: string, exerciseId: string | null) {
+  const day = await prisma.workoutDay.findFirst({ where: { id: dayId, plan: { userId } }, select: { id: true } });
   if (!day) throw new HttpError(404, "День не знайдено");
   if (exerciseId) {
     const ex = await prisma.exercise.findFirst({ where: { id: exerciseId, dayId }, select: { id: true } });
@@ -383,8 +390,8 @@ async function assertTarget(dayId: string, exerciseId: string | null) {
 }
 
 /** Ідемпотентно: повторний запис того самого (день, ціль) повертає наявний лог. */
-export async function completeTarget(dayId: string, exerciseId: string | null) {
-  await assertTarget(dayId, exerciseId);
+export async function completeTarget(userId: string, dayId: string, exerciseId: string | null) {
+  await assertTarget(userId, dayId, exerciseId);
   const target = exerciseId ?? "workout";
   return prisma.workoutLog.upsert({
     where: { dayId_target: { dayId, target } },
@@ -393,7 +400,7 @@ export async function completeTarget(dayId: string, exerciseId: string | null) {
   });
 }
 
-export async function uncompleteTarget(dayId: string, exerciseId: string | null) {
-  await assertTarget(dayId, exerciseId);
+export async function uncompleteTarget(userId: string, dayId: string, exerciseId: string | null) {
+  await assertTarget(userId, dayId, exerciseId);
   await prisma.workoutLog.deleteMany({ where: { dayId, target: exerciseId ?? "workout" } });
 }

@@ -5,6 +5,7 @@ import { Check, LogOut, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { WEEKDAY_LONG, WEEKDAY_SHORT } from "@/lib/dates";
 import { LEVEL_HINT, LEVEL_LABEL, type AthleteLevel, type ProfileDTO } from "@/lib/types";
 import { useProfile, useSaveProfile } from "@/hooks/queries";
 import { getSoundMode, playDemo, setSoundMode, SOUND_MODES, type SoundMode } from "@/lib/sound";
@@ -58,6 +59,7 @@ function ProfileForm({ initial }: { initial: ProfileDTO }) {
   const [limitations, setLimitations] = useState(initial.limitations);
   const [level, setLevel] = useState<AthleteLevel>(initial.level);
   const [routine, setRoutine] = useState(initial.routine);
+  const [trainingDays, setTrainingDays] = useState<number[]>(initial.trainingDays);
 
   const num = (s: string) => Number(s.replace(",", "."));
   const draft: ProfileDTO = {
@@ -70,14 +72,16 @@ function ProfileForm({ initial }: { initial: ProfileDTO }) {
     limitations: limitations.trim(),
     level,
     routine: routine.trim(),
+    trainingDays,
   };
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const valid =
     draft.name.length > 0 &&
-    Number.isFinite(draft.age) && draft.age >= 14 && draft.age <= 90 &&
-    Number.isFinite(draft.heightCm) && draft.heightCm >= 120 && draft.heightCm <= 230 &&
-    Number.isFinite(draft.weightKg) && draft.weightKg >= 35 && draft.weightKg <= 250 &&
-    draft.goal.length >= 3;
+    Number.isFinite(draft.age) && draft.age >= 6 && draft.age <= 90 &&
+    Number.isFinite(draft.heightCm) && draft.heightCm >= 90 && draft.heightCm <= 230 &&
+    Number.isFinite(draft.weightKg) && draft.weightKg >= 15 && draft.weightKg <= 250 &&
+    draft.goal.length >= 3 &&
+    trainingDays.length > 0;
 
   return (
     <form
@@ -148,6 +152,31 @@ function ProfileForm({ initial }: { initial: ProfileDTO }) {
         <p className="mt-2 text-sm text-gray-400">{LEVEL_HINT[level]}</p>
       </div>
 
+      <div>
+        <span className={label}>Дні занять</span>
+        <div className="mt-1.5 grid grid-cols-7 gap-1" role="group" aria-label="Дні занять">
+          {WEEKDAY_SHORT.map((short, d) => {
+            const on = trainingDays.includes(d);
+            return (
+              <button
+                type="button"
+                key={short}
+                aria-pressed={on}
+                aria-label={WEEKDAY_LONG[d]}
+                onClick={() => setTrainingDays((cur) => (on ? cur.filter((x) => x !== d) : [...cur, d].sort((a, b) => a - b)))}
+                className={cn(
+                  "min-h-11 rounded-xl border py-2.5 text-sm font-semibold transition",
+                  on ? "border-volt/50 bg-volt/15 text-volt" : "border-white/10 text-gray-400",
+                )}
+              >
+                {short}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-sm text-gray-400">План складається лише на ці дні. Зміни діють з наступної генерації тижня.</p>
+      </div>
+
       <label className="block">
         <span className={label}>Що я вже роблю сам</span>
         <textarea
@@ -185,7 +214,7 @@ function ProfileForm({ initial }: { initial: ProfileDTO }) {
       >
         {save.isPending ? "Зберігаю…" : dirty ? "Зберегти зміни" : "Збережено"}
       </button>
-      {dirty && !valid && <p className="text-center text-xs text-orange-300">Перевірте поля: вік 14–90, зріст 120–230, вага 35–250</p>}
+      {dirty && !valid && <p className="text-center text-xs text-orange-300">Перевірте поля: вік 6–90, зріст 90–230, вага 15–250, хоча б один день занять</p>}
     </form>
   );
 }

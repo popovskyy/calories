@@ -20,10 +20,10 @@ const patch = z
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: Request, { params }: Ctx) {
-  return handle(async () => {
+  return handle(async (userId) => {
     const { id } = await params;
     const input = patch.parse(await readJson(req));
-    const current = await prisma.equipment.findUnique({ where: { id } });
+    const current = await prisma.equipment.findFirst({ where: { id, userId } });
     if (!current) throw new HttpError(404, "Предмет не знайдено");
 
     const adjustable = input.adjustable ?? current.adjustable;
@@ -64,9 +64,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {
-  return handle(async () => {
+  return handle(async (userId) => {
     const { id } = await params;
-    const { count } = await prisma.equipment.deleteMany({ where: { id } });
+    const { count } = await prisma.equipment.deleteMany({ where: { id, userId } });
     if (count === 0) throw new HttpError(404, "Предмет не знайдено");
     return json({ ok: true });
   });

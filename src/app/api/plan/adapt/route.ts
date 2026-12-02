@@ -12,8 +12,8 @@ const body = z.object({
 });
 
 export async function POST(req: Request) {
-  return handle(async () => {
+  return handle(async (userId) => {
     const input = body.parse(await readJson(req));
-    return json({ plan: await adaptDay(input) });
+    return json({ plan: await adaptDay({ userId, ...input }) });
   });
 }

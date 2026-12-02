@@ -37,6 +37,8 @@ export interface ProfileDTO {
   limitations: string;
   level: AthleteLevel;
   routine: string;
+  /** Дні занять: 0 = Пн … 6 = Нд. */
+  trainingDays: number[];
 }
 
 export interface EquipmentDTO {

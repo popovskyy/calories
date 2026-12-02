@@ -5,21 +5,23 @@ import { createPortal } from "react-dom";
 import { Zap } from "lucide-react";
 import { useCountUp } from "@/hooks/useCountUp";
 import { cn } from "@/lib/cn";
+import { WEEKDAY_SHORT } from "@/lib/dates";
 
 const SHOW_MS = 4600;
 const EXIT_MS = 340;
 /** Картка виростає прямо під пальцем, що ще тримає кнопку: «хвіст»-клік після відпускання не має її закрити. */
 const TAP_GUARD_MS = 900;
-const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт"];
 
 interface Props {
   focus: string;
   doneCount: number;
   totalCount: number;
   kcal: number;
-  /** Які дні тижня закриті (Пн–Пт), разом із щойно закритим. */
+  /** Дні занять цього тижня (0 = Пн … 6 = Нд), у порядку відображення. */
+  weekDays: number[];
+  /** Які з weekDays закриті, разом із щойно закритим (той самий порядок). */
   weekFlags: boolean[];
-  /** Індекс щойно закритого дня (0–4) — його смужка найяскравіша. */
+  /** weekday щойно закритого дня — його смужка найяскравіша. */
   closedIndex: number;
   /** Центр кнопки завершення й відстань до найдальшого кута — звідси розходиться хвиля. */
   origin: { x: number; y: number; reach: number } | null;
@@ -31,7 +33,7 @@ interface Props {
  * тижня. Монтується з новим `key` при кожному завершенні; сам зникає, тап — закрити раніше.
  * Вихід іде тим самим шляхом, що й вхід. Рендериться порталом у #app-frame.
  */
-export function DayClosed({ focus, doneCount, totalCount, kcal, weekFlags, closedIndex, origin }: Props) {
+export function DayClosed({ focus, doneCount, totalCount, kcal, weekDays, weekFlags, closedIndex, origin }: Props) {
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   const [phase, setPhase] = useState<"in" | "out" | "gone">("in");
   const mountedAt = useRef(0);
@@ -105,18 +107,18 @@ export function DayClosed({ focus, doneCount, totalCount, kcal, weekFlags, close
         <div className="mt-4">
           <div className="flex items-baseline justify-between text-xs tracking-[0.02em] text-gray-400">
             <span>Тиждень</span>
-            <span className="tabular-nums text-gray-300">{weekDone} з 5 днів</span>
+            <span className="tabular-nums text-gray-300">{weekDone} з {weekFlags.length} {weekFlags.length === 1 ? "дня" : "днів"}</span>
           </div>
-          <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+          <div className="mt-2.5 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${weekFlags.length}, minmax(0, 1fr))` }}>
             {weekFlags.map((on, i) => (
               <div key={i} className="text-center">
                 <span
                   className={cn("dc-pip block h-1.5 rounded-full", !on && "bg-white/10")}
                   data-on={on}
-                  data-new={i === closedIndex}
+                  data-new={weekDays[i] === closedIndex}
                   style={{ animationDelay: `${500 + i * 90}ms` }}
                 />
-                <span className={cn("mt-1.5 block text-xs", i === closedIndex ? "text-gold" : "text-gray-400")}>{WEEKDAYS[i]}</span>
+                <span className={cn("mt-1.5 block text-xs", weekDays[i] === closedIndex ? "text-gold" : "text-gray-400")}>{WEEKDAY_SHORT[weekDays[i]]}</span>
               </div>
             ))}
           </div>

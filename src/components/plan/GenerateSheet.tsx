@@ -21,7 +21,7 @@ export function GenerateSheet({ open, onOpenChange, weekLabel, hasPlan, hasProgr
       onOpenChange={onOpenChange}
       eyebrow="AI-тренер"
       title={hasPlan ? "Згенерувати тиждень заново" : "Згенерувати тиждень"}
-      description={`План Пн–Пт на ${weekLabel}: враховує профіль, актуальний арсенал та історію твоїх попередніх тренувань.`}
+      description={`План на ${weekLabel}: враховує профіль, актуальний арсенал та історію твоїх попередніх тренувань.`}
     >
       {hasPlan && (
         <p className="mb-4 rounded-xl border border-ember/30 bg-ember/10 p-3 text-sm leading-relaxed text-orange-200">

@@ -73,11 +73,15 @@ export const aiDaySchema = z.object({
 });
 export type AiDay = z.infer<typeof aiDaySchema>;
 
-export const aiWeekSchema = z.object({
-  summary: z.string().min(10).max(1400).describe("Логіка навантаження на тиждень (абзац) + окремий абзац з оцінкою власних тренувань атлета й змінами в них"),
-  days: z
-    .array(aiDaySchema.extend({ weekday: z.number().int().min(0).max(4) }))
-    .length(5)
-    .describe("Рівно 5 днів: weekday 0 (Пн) … 4 (Пт)"),
-});
+/** Тиждень на `dayCount` днів (за замовчуванням Пн–Пт, 5 днів); які саме дні — перевіряє validateWeek. */
+export function makeWeekSchema(dayCount = 5) {
+  return z.object({
+    summary: z.string().min(10).max(1400).describe("Логіка навантаження на тиждень (абзац) + окремий абзац з оцінкою власних тренувань атлета й змінами в них"),
+    days: z
+      .array(aiDaySchema.extend({ weekday: z.number().int().min(0).max(6) }))
+      .length(dayCount)
+      .describe(`Рівно ${dayCount} днів із weekday від 0 (Пн) до 6 (Нд) — лише ті, що названо в запиті`),
+  });
+}
+export const aiWeekSchema = makeWeekSchema(5);
 export type AiWeek = z.infer<typeof aiWeekSchema>;

@@ -21,7 +21,7 @@ const oswald = Oswald({
 export const metadata: Metadata = {
   applicationName: "Tactical Fit",
   title: { default: "Tactical Fit — AI Домашній Тренер", template: "%s · Tactical Fit" },
-  description: "Персональний AI-тренер для домашніх тренувань: арсенал по фото, план Пн–Пт, прогрес.",
+  description: "Персональний AI-тренер для домашніх тренувань: арсенал по фото, план тренувань, прогрес.",
   formatDetection: { telephone: false },
   appleWebApp: {
     capable: true,

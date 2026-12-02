@@ -22,10 +22,10 @@ const body = z.object({
 });
 
 export async function POST(req: Request) {
-  return handle(async () => {
+  return handle(async (userId) => {
     const declared = Number(req.headers.get("content-length") ?? 0);
     if (declared > MAX_BODY_BYTES) throw new HttpError(413, "Фото завеликі — зменште їх кількість");
     const { images } = body.parse(await readJson(req));
-    return json(await scanEquipment(images));
+    return json(await scanEquipment(userId, images));
   });
 }

@@ -9,17 +9,17 @@ const body = z.object({
 });
 
 export async function POST(req: Request) {
-  return handle(async () => {
+  return handle(async (userId) => {
     const { dayId, exerciseId } = body.parse(await readJson(req));
-    const log = await completeTarget(dayId, exerciseId ?? null);
+    const log = await completeTarget(userId, dayId, exerciseId ?? null);
     return json({ ok: true, completedAt: log.completedAt.toISOString() }, { status: 201 });
   });
 }
 
 export async function DELETE(req: Request) {
-  return handle(async () => {
+  return handle(async (userId) => {
     const { dayId, exerciseId } = body.parse(await readJson(req));
-    await uncompleteTarget(dayId, exerciseId ?? null);
+    await uncompleteTarget(userId, dayId, exerciseId ?? null);
     return json({ ok: true });
   });
 }

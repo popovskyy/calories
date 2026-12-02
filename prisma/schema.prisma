@@ -17,7 +17,19 @@ datasource db {
   directUrl = env("TRAINER_DIRECT_URL")
 }
 
-/// Профіль атлета. Застосунок одноюзерний: рівно один рядок з id = "me".
+/// Користувач із паролем у БД (наприклад, Артем). Власник входить за TRAINER_USERNAME/TRAINER_PASSWORD з env і має userId = "me".
+model AppUser {
+  id           String   @id
+  /// Нижній регістр, унікальний
+  username     String   @unique
+  /// scrypt$<salt>$<hash>, див. src/lib/password.ts
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  @@map("app_user")
+}
+
+/// Профіль атлета: по одному рядку на користувача, id = userId з сесії ("me" — власник).
 model UserProfile {
   id          String   @id @default("me")
   name        String   @default("Атлет")
@@ -33,6 +45,8 @@ model UserProfile {
   level       String   @default("intermediate")
   /// Що атлет уже робить сам (напр. «щодня 45 хв велотренажер, підтягування на турніку»). Тренер не дублює це, а враховує втому.
   routine     String   @default("")
+  /// Дні занять тижня через кому: 0 = Пн … 6 = Нд («1,3,5» — Вт, Чт, Сб).
+  trainingDays String  @default("0,1,2,3,4")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -42,9 +56,11 @@ model UserProfile {
 /// Домашній інвентар (з фото через Gemini Vision або вручну).
 model Equipment {
   id          String   @id @default(cuid())
+  /// Чий арсенал (userId із сесії).
+  userId      String   @default("me")
   name        String
-  /// Нормалізований ключ (lowercase, без зайвих пробілів) — дедуплікація при повторних скан-ах.
-  key         String   @unique
+  /// Нормалізований ключ (lowercase, без зайвих пробілів) — дедуплікація при повторних скан-ах (унікальний в межах користувача).
+  key         String
   detail      String?
   /// strength | cardio | mobility | other
   category    String   @default("strength")
@@ -60,13 +76,15 @@ model Equipment {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@unique([userId, key])
   @@map("equipment")
 }
 
 /// Тижневий план. На один weekStart — максимум один plan зі status = "active":
-/// це гарантує частковий унікальний індекс workout_plans_one_active_per_week (міграція SQL; Prisma такі індекси не описує).
+/// це гарантує частковий унікальний індекс workout_plans_one_active_per_week (userId + weekStart; міграція SQL; Prisma такі індекси не описує).
 model WorkoutPlan {
   id        String       @id @default(cuid())
+  userId    String       @default("me")
   /// Понеділок тижня, "YYYY-MM-DD" (рахується на клієнті в локальному часі).
   weekStart String
   /// active | archived (перегенерований тиждень архівується, не видаляється).
@@ -78,7 +96,7 @@ model WorkoutPlan {
   createdAt DateTime     @default(now())
   days      WorkoutDay[]
 
-  @@index([weekStart, status])
+  @@index([userId, weekStart, status])
   @@map("workout_plans")
 }
 
@@ -86,7 +104,7 @@ model WorkoutDay {
   id          String       @id @default(cuid())
   planId      String
   plan        WorkoutPlan  @relation(fields: [planId], references: [id], onDelete: Cascade)
-  /// 0 = Пн … 4 = Пт
+  /// 0 = Пн … 6 = Нд
   weekday     Int
   /// "YYYY-MM-DD" (weekStart + weekday)
   date        String

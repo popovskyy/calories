@@ -32,11 +32,12 @@ export function validateDay(day: AiDay, allowedIds: ReadonlySet<string>, label =
   return issues;
 }
 
-export function validateWeek(week: AiWeek, allowedIds: ReadonlySet<string>): string[] {
+export function validateWeek(week: AiWeek, allowedIds: ReadonlySet<string>, trainingDays: readonly number[] = [0, 1, 2, 3, 4]): string[] {
   const issues: string[] = [];
   const weekdays = week.days.map((d) => d.weekday).sort((a, b) => a - b);
-  if (weekdays.join(",") !== "0,1,2,3,4") {
-    issues.push(`weekday має бути 0,1,2,3,4 по одному разу, а прийшло: ${weekdays.join(",")}`);
+  const expected = [...trainingDays].sort((a, b) => a - b);
+  if (weekdays.join(",") !== expected.join(",")) {
+    issues.push(`weekday має бути ${expected.join(",")} по одному разу, а прийшло: ${weekdays.join(",")}`);
   }
   for (const day of week.days) {
     issues.push(...validateDay(day, allowedIds, `День ${day.weekday}`));
